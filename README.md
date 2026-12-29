@@ -12,7 +12,8 @@ The fork stays small. What differs from Railpack 0.46.2:
 `railpack.json` and the `RAILPACK_*` variables work as they do in Railpack. The Go module path is unchanged so that new
 Railpack releases merge cleanly. Branch `main` follows Railpack, branch `embra` is ours.
 
-There is no release yet: the install commands below are for Railpack.
+Releases hold the Linux CLI and the digest of the BuildKit frontend image. Maintainers: see [EMBRA.md](EMBRA.md).
+The rest of this page is Railpack's README, and its install commands install Railpack.
 
 ---
 

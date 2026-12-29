@@ -1,132 +1,49 @@
-# checkout RELEASE.md for more information
+# Push a tag such as v0.46.2-embra.1: Railpack's version, then ours. See EMBRA.md.
 name: Release
 
 on:
   push:
-    # pushing a new tag is what triggers the release process
-    tags:
-      - "v*"
+    tags: ["v*-embra.*"]
 
 permissions:
   contents: write
   packages: write
 
 env:
-  MISE_ENV: ci
+  IMAGE: ghcr.io/embra-labs/embra-pack-frontend
 
 jobs:
-  publish-builder:
-    runs-on: ubuntu-latest
-    steps:
-      # duplicated on the integration-tests.yml job, keep these in sync
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: docker/setup-docker-action@v5
-        with:
-          version: ${{ env.DOCKER_VERSION }}
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.PRODUCTION_CONTAINER_REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Generate Tags & Metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.PRODUCTION_BUILDER_IMAGE_NAME }}
-          # latest tag is automatically generated
-          tags: |
-            type=raw,value=debian-trixie
-            type=semver,pattern={{version}}
-            type=raw,value=${{ env.PRODUCTION_MISE_TAG }}
-            type=sha,format=long
-            type=raw,value={{date 'YYYYMMDD'}}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: images/debian/build
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            MISE_VERSION=${{ env.RAILPACK_MISE_VERSION }}
-
-  publish-runtime:
-    runs-on: ubuntu-latest
-    env:
-      IMAGE_NAME: ${{ github.repository }}-runtime
-    steps:
-      # duplicated on the integration-tests.yml job, keep these in sync
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - uses: docker/setup-docker-action@v5
-        with:
-          version: ${{ env.DOCKER_VERSION }}
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.PRODUCTION_CONTAINER_REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Generate Tags & Metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          # the mise version is NOT required for the runtime image, but it is helpful to have them tagged using the same exact version
-          # this makes it easy to ensure we (a) pin the runtime and build images to the same external build image and (b) allows us to build
-          # these images *before* the railpack binary build step to ensure they are properly created (railpack relies on them existing, so we want
-          # a successful builder + runtime image build before building and releasing a new railpack frontend).
-          images: ${{ env.PRODUCTION_RUNTIME_IMAGE_NAME }}
-          # latest tag is automatically generated
-          tags: |
-            type=raw,value=debian-trixie
-            type=semver,pattern={{version}}
-            type=raw,value=${{ env.PRODUCTION_MISE_TAG }}
-            type=sha,format=long
-            type=raw,value={{date 'YYYYMMDD'}}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: images/debian/runtime
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-
   release:
     runs-on: ubuntu-latest
-    needs: [publish-builder, publish-runtime]
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          fetch-depth: 0
-      - uses: jdx/mise-action@v5
-      - uses: docker/setup-docker-action@v5
+          go-version-file: go.mod
+      - run: go test $(go list ./... | grep -v integration_tests)
+      - name: Build
+        run: ./scripts/build-release.sh "${GITHUB_REF_NAME#v}"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
-          version: ${{ env.DOCKER_VERSION }}
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.PRODUCTION_CONTAINER_REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-          
-      - name: Release Updated Railpack CLI and Frontend Images
-        id: goreleaser
-        uses: goreleaser/goreleaser-action@v7
+      - id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean
+          context: .
+          file: images/embra/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+          labels: org.opencontainers.image.source=https://github.com/embra-labs/embra-pack
+      - name: Publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          printf 'Frontend image: `%s@%s`\n\nSee EMBRA.md for what differs from Railpack.\n' "$IMAGE" "$DIGEST" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS --verify-tag --title "Embra Pack ${GITHUB_REF_NAME#v}" --notes-file notes.md
