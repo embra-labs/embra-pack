@@ -50,7 +50,7 @@ func main() {
 	}
 
 	cmd := &urfave.Command{
-		Name:                  "railpack",
+		Name:                  "embra-pack",
 		Usage:                 "Automatically analyze and generate build plans for applications",
 		EnableShellCompletion: true,
 		ConfigureShellCompletionCommand: func(c *urfave.Command) {

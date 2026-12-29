@@ -262,9 +262,10 @@ func (g *BuildGraph) convertExecCommandToLLB(node *StepNode, cmd plan.ExecComman
 
 	// These options mount all secrets as environments variables
 	// We want to add all secrets to all commands, even if they are not specified in the step
-	// Note: This does mean that if the number of secrets change, then the cache for every step will be invalidated
+	// Note: This does mean that if the number of secrets change, then the cache for every step will be invalidated,
+	// except the toolchain steps (see stepSecrets)
 	secretOpts := []llb.RunOption{}
-	for _, secret := range g.Plan.Secrets {
+	for _, secret := range g.stepSecrets(node.Step) {
 		secretOpts = append(secretOpts, llb.AddSecret(secret, llb.SecretID(secret), llb.SecretAsEnv(true), llb.SecretAsEnvName(secret)))
 	}
 	opts = append(opts, secretOpts...)
@@ -294,6 +295,23 @@ func (g *BuildGraph) convertExecCommandToLLB(node *StepNode, cmd plan.ExecComman
 	s := state.Run(opts...).Root()
 
 	return s, nil
+}
+
+// stepSecrets returns the secrets to mount in the commands of a step. The "packages:" steps install runtimes and apt
+// packages before any app code is copied in, so the app's own variables cannot matter there. Mounting them anyway makes
+// BuildKit download Node again whenever a variable is added, and stops two apps from sharing those layers. App steps
+// keep every secret even when they declare none: a postinstall script may read any of them.
+func (g *BuildGraph) stepSecrets(step *plan.Step) []string {
+	if !strings.HasPrefix(step.Name, "packages:") || len(step.Secrets) > 0 {
+		return g.Plan.Secrets
+	}
+	var secrets []string
+	for _, secret := range g.Plan.Secrets {
+		if secret == githubTokenEnvVar || strings.HasPrefix(secret, "MISE_") {
+			secrets = append(secrets, secret)
+		}
+	}
+	return secrets
 }
 
 // convertPathCommandToLLB converts a path command to an LLB state

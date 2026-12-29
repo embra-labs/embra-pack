@@ -136,7 +136,7 @@ func getNoProviderError(app *app.App) string {
 	}
 
 	var errorMsg strings.Builder
-	errorMsg.WriteString("Railpack could not determine how to build the app.\n\n")
+	errorMsg.WriteString("Embra Pack could not determine how to build the app.\n\n")
 	errorMsg.WriteString("The following languages are supported:\n")
 	for _, provider := range providerNames {
 		fmt.Fprintf(&errorMsg, "- %s\n", provider)

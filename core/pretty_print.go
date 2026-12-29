@@ -171,7 +171,7 @@ func FormatBuildResult(br *BuildResult, options ...PrintOptions) string {
 }
 
 func formatHeader(output *strings.Builder, version string) {
-	header := fmt.Sprintf("Railpack %s", version)
+	header := fmt.Sprintf("Embra Pack %s", version)
 	output.WriteString(headerStyle.Render(header))
 	output.WriteString("\n")
 }
