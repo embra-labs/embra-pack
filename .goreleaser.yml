@@ -1,5 +1,6 @@
 # run automatically when a tag is created by the release.yml workflow
 version: 2
+project_name: embra-pack
 
 # TODO replace with a `go mod tidy -check` when go is upgraded
 before:
@@ -9,7 +10,7 @@ before:
 builds:
   - id: cli
     main: ./cmd/cli
-    binary: railpack
+    binary: embra-pack
     env:
       - CGO_ENABLED=0
     goos:

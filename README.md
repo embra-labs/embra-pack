@@ -1,3 +1,21 @@
+# Embra Pack
+
+Embra Pack turns a repository into a container image without a Dockerfile. It is [Embra](https://embra.cloud)'s fork of
+[Railpack](https://github.com/railwayapp/railpack) by Railway, used under the [MIT license](LICENSE). It is not made or
+endorsed by Railway.
+
+The fork stays small. What differs from Railpack 0.46.2:
+
+- Adding an app variable no longer reinstalls the runtime and apt packages.
+- NestJS and SvelteKit are reported as the detected runtime ([railpack#828](https://github.com/railwayapp/railpack/pull/828)).
+
+`railpack.json` and the `RAILPACK_*` variables work as they do in Railpack. The Go module path is unchanged so that new
+Railpack releases merge cleanly. Branch `main` follows Railpack, branch `embra` is ours.
+
+There is no release yet: the install commands below are for Railpack.
+
+---
+
 # Railpack
 
 [![CI](https://github.com/railwayapp/railpack/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/railwayapp/railpack/actions/workflows/unit-tests.yml)
